@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NovaID Maker</title>
+  <link rel="stylesheet" href="./assets/base.css">
+</head>
+<body>
+  <div class="container">
+    <div class="card" style="margin-top:6vh;">
+      <h1>NovaID Maker</h1>
+      <p class="helper">Create encrypted <code>.idpack</code> files for buyers. All encryption happens in your browser.</p>
+
+      <div class="row">
+        <div><label>Name</label><input id="name" placeholder="Jane Doe"></div>
+        <div><label>DOB</label><input id="dob" type="date"></div>
+      </div>
+
+      <div class="row">
+        <div><label>ID #</label><input id="idnum" placeholder="ND-123456"></div>
+        <div><label>Expiry</label><input id="exp" type="date"></div>
+      </div>
+
+      <div class="row">
+        <div><label>Issued</label><input id="iss" type="date"></div>
+        <div><label>Address</label><input id="addr" placeholder="1 Example St"></div>
+      </div>
+
+      <label>Photo</label>
+      <input id="photo" type="file" accept="image/*">
+      <div style="height:12px"></div>
+
+      <label>File Password (give this to buyer)</label>
+      <input id="pw" type="password" placeholder="••••••••">
+      <div style="height:12px"></div>
+
+      <button id="make">Encrypt & Download</button>
+      <button id="plain" class="secondary">Download Plain JSON</button>
+      <p class="helper" id="msg"></p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { CONFIG } from './assets/config.js';
+
+    function bytesToB64(bytes){ let s=''; for(const b of new Uint8Array(bytes)) s+=String.fromCharCode(b); return btoa(s); }
+    async function toDataUrl(file){
+      if(!file) return '';
+      const buf = await file.arrayBuffer();
+      const b64 = bytesToB64(new Uint8Array(buf));
+      return `data:${file.type};base64,${b64}`;
+    }
+    async function encryptJson(obj, password, iterations){
+      const enc = new TextEncoder();
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const keyMat = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+      const key = await crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt, iterations},
+        keyMat, {name:'AES-GCM', length:256}, false, ['encrypt']);
+      const plain = enc.encode(JSON.stringify(obj));
+      const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, plain);
+      return {
+        format: 'novaid-aesgcm-json/1',
+        iterations,
+        salt: bytesToB64(salt),
+        iv: bytesToB64(iv),
+        ciphertext: bytesToB64(ct)
+      };
+    }
+
+    const $ = (id)=>document.getElementById(id);
+    let photoDataUrl = "";
+    $('photo').addEventListener('change', async ()=>{ const f=$('photo').files?.[0]; photoDataUrl=await toDataUrl(f); });
+
+    function collect(){
+      return {
+        name: $('name').value.trim(),
+        dob: $('dob').value,
+        idNumber: $('idnum').value.trim(),
+        expiryDate: $('exp').value,
+        issueDate: $('iss').value,
+        address: $('addr').value.trim(),
+        photoDataUrl
+      };
+    }
+    function download(name,text){
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+      a.download=name; document.body.appendChild(a); a.click(); a.remove();
+    }
+
+    $('plain').addEventListener('click', ()=>{
+      const d=collect();
+      download((d.name||'id')+'.json', JSON.stringify(d,null,2));
+    });
+
+    $('make').addEventListener('click', async ()=>{
+      const d=collect();
+      const pw=$('pw').value;
+      if(!pw){ $('msg').textContent='Set a file password.'; return; }
+      const container=await encryptJson(d,pw,CONFIG.KDF_ITERATIONS);
+      download((d.name||'id')+'.idpack', JSON.stringify(container));
+      $('msg').textContent='Done. Send the .idpack and password to buyer.';
+    });
+  </script>
+</body>
+</html>

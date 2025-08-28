@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Initial Setup | NovaID</title>
+  <link rel="stylesheet" href="./assets/base.css">
+  <script type="module">
+    import { CONFIG } from './assets/config.js';
+    window.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.style.setProperty('--brand', CONFIG.THEME || '#6b46c1');
+      document.getElementById('brand').textContent = CONFIG.BRAND;
+      document.getElementById('go').addEventListener('click', () => {
+        const v = (document.getElementById('pw').value || '').trim();
+        if(v === CONFIG.FIRST_PASSWORD){
+          sessionStorage.setItem('stage1_ok', '1');
+          window.location.href = '/app/';
+        }else{
+          const s = document.getElementById('status'); s.textContent='Wrong password'; s.className='error';
+        }
+      });
+    });
+  </script>
+</head>
+<body>
+  <div class="container">
+    <div class="card" style="margin-top:15vh;">
+      <h1 class="brand"><span id="brand">NovaID</span> — Initial Setup</h1>
+      <p class="helper">Enter your config password to continue.</p>
+      <label>Config Password</label>
+      <input id="pw" type="password" placeholder="••••••••">
+      <div style="height:12px"></div>
+      <button id="go">Apply Config</button>
+      <p id="status" class="helper"></p>
+    </div>
+  </div>
+</body>
+</html>
